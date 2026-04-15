@@ -1,0 +1,161 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PatientStatus {
+  NOUVEAU
+  ACTIF
+  SUIVI
+  INACTIF
+}
+
+enum AppointmentStatus {
+  CONFIRME
+  EN_ATTENTE @map("EN ATTENTE")
+  ANNULE
+}
+
+enum TreatmentStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum InvoiceStatus {
+  DRAFT  // brouillon
+  SENT  // envoyé
+  PARTIAL  // partiellement payé
+  PAID  // payé
+  CANCELLED // annulée
+}
+
+enum PaymentMethod {
+  CASH  // ESPÈCES
+  CARD  // CARTE
+  TRANSFER  // VIREMENT
+  CHECK  // CHEQUE
+}
+
+model Patient {
+  id        String        @id @default(cuid())
+  firstName String
+  lastName  String
+  email     String?       @unique
+  phone     String?
+  gender    String
+  address   String?
+  status    PatientStatus @default(NOUVEAU)
+  lastVisit DateTime?
+  NationalCardNumber String?
+  userId    String?
+  createdAt DateTime      @default(now())
+
+  appointments Appointment[]
+
+  treatmentId String?
+  treatment   TreatmentCategory? @relation(fields: [treatmentId], references: [id])
+
+  invoices Invoice[]
+}
+
+model Appointment {
+  id        String  @id @default(cuid())
+  patientId String
+  patient   Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  userId String?
+  date   DateTime
+  time   String
+
+  treatmentId String?
+  treatment   TreatmentCategory? @relation(fields: [treatmentId], references: [id])
+
+  status AppointmentStatus @default(EN_ATTENTE)
+  notes  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model TreatmentCategory {
+  id          String  @id @default(cuid())
+  name        String  @unique
+  description String?
+  defaultCost Float?
+  userId      String?
+
+  createdAt DateTime @default(now())
+
+  patients     Patient[]
+  appointments Appointment[]
+  invoiceItems InvoiceItem[]
+}
+
+model Invoice {
+  id          String   @id @default(cuid())
+  patientId   String
+  patient     Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  userId      String?
+
+  invoiceNumber String @unique
+  issueDate     DateTime @default(now())  // date d'émission
+  dueDate       DateTime?   // date d'expiration
+
+  status      InvoiceStatus @default(DRAFT)
+
+  totalAmount Float
+  paidAmount  Float @default(0)
+  balance Float @default(0)
+
+  notes       String?
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  payments    Payment[]
+  items InvoiceItem[]
+}
+
+model InvoiceItem {
+  id         String  @id @default(cuid())
+
+  invoiceId  String
+  invoice    Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  treatmentId String?
+  treatment   TreatmentCategory? @relation(fields: [treatmentId], references: [id])
+
+  description String
+  quantity    Int     @default(1)
+  unitPrice   Float
+  total       Float
+
+  createdAt DateTime @default(now())
+}
+
+model Payment {
+  id        String   @id @default(cuid())
+
+  invoiceId String
+  invoice   Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  amount    Float
+  method    PaymentMethod
+
+  paymentDate DateTime @default(now())
+
+  reference   String? // ex: numéro transaction
+
+  createdAt DateTime @default(now())
+}
